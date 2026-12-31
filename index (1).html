@@ -1,0 +1,124 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#10233f"><title>Robô Kaique Games</title>
+<style>
+html,body{margin:0;height:100%;background:#10233f;color:#e8fbff;font:16px system-ui;text-align:center}
+body{display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:12px;box-sizing:border-box}
+#olhos{display:flex;gap:14vw;margin-top:12vh}
+.o{width:24vw;height:30vh;max-height:36vw;background:#5ff2ff;border-radius:40%;animation:pisca 5s infinite}
+#boca{width:34vw;height:5vh;background:#5ff2ff;border-radius:8px 8px 50vw 50vw;transition:height .15s}
+.fala #boca{animation:fala .3s infinite alternate}
+.o{position:relative}.o::after{content:'';position:absolute;width:35%;aspect-ratio:1;border-radius:50%;background:#10233f;left:33%;top:38%}
+.triste #boca{border-radius:50vw 50vw 8px 8px}
+.dorme .o{animation:none;transform:scaleY(.08)}
+.danca #olhos,.danca #boca{animation:danca .4s 8 alternate}
+@keyframes danca{from{transform:translateX(-8vw) rotate(-8deg)}to{transform:translateX(8vw) rotate(8deg)}}
+.rosto button,.rosto #placar,.rosto #txt{display:none}
+#estrela{position:fixed;font-size:56px;display:none}
+.ouve .o{background:#ffd23f}
+@keyframes pisca{96%{transform:scaleY(1)}98%{transform:scaleY(.08)}}
+@keyframes fala{to{height:8vh}}
+button{font:inherit;padding:12px 16px;margin:4px;border:0;border-radius:12px;background:#e8fbff;color:#10233f}
+.rosto b{display:none}.rosto{justify-content:center;gap:14vh}
+.rosto #olhos{margin:0}
+@media (orientation:landscape){.o{width:20vw;height:48vh;max-height:none}#boca{height:14vh}#olhos{margin-top:0}button{padding:6px 10px}}
+</style>
+<b>Kaique Games</b>
+<div id="placar"></div>
+<div id="olhos"><div class="o"></div><div class="o"></div></div>
+<div id="boca"></div>
+<div id="txt">Toque em Falar</div>
+<div><button id="usb">Conectar Arduino</button><button id="mic">Falar</button><button id="dança">Dançar</button><button id="ia">Chave da IA</button><br><button id="comer">Comer</button><button id="jogar">Pegar estrelas</button><button id="dormir">Dormir</button><button id="tela">Só o rosto</button></div>
+<div id="estrela">⭐</div>
+<script>
+let dev,saida;
+const txt=document.getElementById('txt');
+function falar(t){txt.textContent=t;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';
+u.onstart=()=>document.body.classList.add('fala');u.onend=u.onerror=()=>document.body.classList.remove('fala');speechSynthesis.speak(u)}
+document.getElementById('usb').onclick=async()=>{try{
+ await ligar(await navigator.usb.requestDevice({filters:[]}))}catch(e){falar('Não conectou: '+e.message)}};
+async function ligar(d){dev=d;await dev.open();
+ if(!dev.configuration)await dev.selectConfiguration(1);
+ const ifs=dev.configuration.interfaces;
+ const ctl=ifs.find(i=>i.alternate.interfaceClass===2),dat=ifs.find(i=>i.alternate.interfaceClass===10);
+ if(!ctl||!dat)throw Error('placa não compatível (talvez chip CH340)');
+ await dev.claimInterface(ctl.interfaceNumber);await dev.claimInterface(dat.interfaceNumber);
+ const r={requestType:'class',recipient:'interface',index:ctl.interfaceNumber,value:0};
+ await dev.controlTransferOut({...r,request:0x20},new Uint8Array([0x80,0x25,0,0,0,0,8]));
+ await dev.controlTransferOut({...r,request:0x22,value:1});
+ saida=dat.alternate.endpoints.find(e=>e.direction==='out').endpointNumber;
+ setTimeout(()=>enviar('M','Arduino conectado! Olha eu me mexendo'),2000)}
+const auto=d=>ligar(d).catch(e=>falar('Não conectou: '+e.message));
+if(navigator.usb){navigator.usb.addEventListener('connect',e=>auto(e.device));navigator.usb.getDevices().then(l=>l[0]&&auto(l[0]))}
+document.getElementById('dança').onclick=()=>enviar('M','Vou dançar');
+async function enviar(c,resposta){if(!saida)return falar('Conecte o Arduino primeiro');
+ try{await dev.transferOut(saida,new TextEncoder().encode(c));falar(resposta)}catch(e){saida=null;falar('Perdi a conexão')}}
+async function entender(f){const s=f.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+ if(/\bpar[ae]\b/.test(s))return enviar('P','Parei');
+ if(/(apag|deslig).*luz/.test(s))return enviar('a','Apagando a luz');
+ if(/(acend|lig).*luz/.test(s))return enviar('A','Acendendo a luz');
+ if(/\b(tv|televisao)\b|ar.?condicionado/.test(s))return falar('Ainda não controlo a TV nem o ar-condicionado. Falta o infravermelho.');
+ if(/deslig.*ventilador/.test(s))return enviar('q','Desligando o ventilador');
+ if(/lig.*ventilador/.test(s))return enviar('Q','Ligando o ventilador');
+ const m=s.match(/\b(?:toc[ae]r?|musica|youtube)\b(.*)/);
+ if(m){const q=m[1].replace(/\b(no youtube|youtube|musica|uma|pra mim|do|da|de)\b/g,'').trim();
+  falar('Abrindo o YouTube');setTimeout(()=>location.href='https://www.youtube.com/'+(q||/music|toc/.test(s)?'results?search_query='+encodeURIComponent(q||'música'):''),1500);return}
+ if(/frente/.test(s))return enviar('F','Indo para frente');
+ if(/\btras\b/.test(s))return enviar('T','Indo para trás');
+ if(/esquerda/.test(s))return enviar('E','Virando à esquerda');
+ if(/direita/.test(s))return enviar('D','Virando à direita');
+ if(/danc|mex|maos?\b|brac|perna/.test(s))return enviar('M','Olha eu me mexendo');
+ if(/que horas/.test(s))return falar('Agora são '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}));
+ let k='';try{k=localStorage.chave||''}catch(e){}
+ if(!k)return falar('Para responder perguntas, coloque a chave da IA');
+ txt.textContent='Pensando...';
+ try{const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':k,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+ body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:1000,system:'Você é um robozinho simpático. Responda em português, em até 3 frases, sem formatação.',messages:[{role:'user',content:f}]})});
+ const j=await r.json();if(!r.ok)throw Error(j.error.message);
+ falar(j.content.filter(b=>b.type==='text').map(b=>b.text).join(' '))}catch(e){falar('A IA falhou: '+e.message)}}
+document.getElementById('mic').onclick=()=>{const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!R)return falar('Este navegador não escuta. Use o Chrome.');
+ speechSynthesis.cancel();const r=new R();r.lang='pt-BR';
+ r.onstart=()=>{document.body.classList.add('ouve');txt.textContent='Ouvindo...'};
+ r.onend=()=>document.body.classList.remove('ouve');
+ r.onerror=()=>falar('Não ouvi. Tente de novo.');
+ r.onresult=e=>entender(e.results[0][0].transcript);r.start()};
+document.getElementById('ia').onclick=()=>{const k=prompt('Cole sua chave da API da Anthropic');if(k)try{localStorage.chave=k.trim()}catch(e){}};
+const $=i=>document.getElementById(i),b=document.body.classList;
+let comida=80,alegria=80,pontos=0,fim=0;
+try{pontos=+localStorage.pontos||0}catch(e){}
+function placar(){comida=Math.max(0,Math.min(100,comida));alegria=Math.max(0,Math.min(100,alegria));
+ $('placar').textContent=`Comida ${comida} | Alegria ${alegria} | Estrelas ${pontos}`;
+ b.toggle('triste',comida<30||alegria<30)}
+setInterval(()=>{comida-=2;alegria-=2;placar()},10000);placar();
+$('comer').onclick=()=>{b.remove('dorme');comida+=20;placar();falar('Nham nham, que delícia!')};
+$('dormir').onclick=()=>{b.toggle('dorme');txt.textContent='Zzz...'};
+$('tela').onclick=e=>{e.stopPropagation();b.add('rosto');document.documentElement.requestFullscreen?.().catch(()=>{})};
+function mover(){const e=$('estrela').style;e.left=Math.random()*80+'vw';e.top=20+Math.random()*50+'vh'}
+$('jogar').onclick=()=>{b.remove('dorme');clearTimeout(fim);mover();$('estrela').style.display='block';falar('Pegue as estrelas!');
+ fim=setTimeout(()=>{$('estrela').style.display='none';falar('Fim do jogo! Você tem '+pontos+' estrelas')},20000)};
+$('estrela').onclick=()=>{pontos++;alegria+=5;try{localStorage.pontos=pontos}catch(e){}placar();mover()};
+function dancar(){b.remove('dorme','danca');void document.body.offsetWidth;b.add('danca');alegria+=10;placar()}
+$('dança').onclick=()=>{dancar();saida?enviar('M','Vou dançar'):falar('Vou dançar')};
+const _enviar=enviar;enviar=(c,r)=>{if(c==='M'){dancar();if(!saida)return falar(r)}return _enviar(c,r)};
+
+let ouvindo=false,rec=null,ocupado=false,toque=0;
+b.add('rosto');
+const _falar=falar;falar=t=>{if(rec)rec.abort();_falar(t)};
+function escutar(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!ouvindo||rec||ocupado||document.hidden||speechSynthesis.speaking||speechSynthesis.pending)return;
+ rec=new R();rec.lang='pt-BR';b.add('ouve');
+ rec.onresult=async e=>{ocupado=true;try{await entender(e.results[0][0].transcript)}finally{ocupado=false}};
+ rec.onerror=e=>{if(e.error==='not-allowed'){ouvindo=false;falar('Libere o microfone nas permissões do site')}};
+ rec.onend=()=>{rec=null;b.remove('ouve')};
+ rec.start()}
+setInterval(escutar,800);
+document.addEventListener('click',async e=>{
+ if(e.target.closest('button,#estrela'))return;
+ const agora=Date.now();if(agora-toque<400){b.toggle('rosto');toque=0;return}toque=agora;
+ if(ouvindo)return;
+ if(!(window.SpeechRecognition||window.webkitSpeechRecognition))return falar('Este navegador não escuta. Use o Chrome.');
+ ouvindo=true;falar('Oi! Pode falar comigo');
+ try{await document.documentElement.requestFullscreen();await screen.orientation.lock('landscape')}catch(x){}});
+$('mic').onclick=()=>{ouvindo=true;b.add('rosto');escutar()};
+</script></html>
