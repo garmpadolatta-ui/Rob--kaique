@@ -19,9 +19,21 @@ body{display:flex;flex-direction:column;align-items:center;justify-content:space
 @keyframes pisca{96%{transform:scaleY(1)}98%{transform:scaleY(.08)}}
 @keyframes fala{to{height:8vh}}
 button{font:inherit;padding:12px 16px;margin:4px;border:0;border-radius:12px;background:#e8fbff;color:#10233f}
+.rosto b{display:none}.rosto{justify-content:center;gap:14vh}
+.rosto #olhos{margin:0}
+@media (orientation:landscape){.o{width:20vw;height:48vh;max-height:none}#boca{height:14vh}#olhos{margin-top:0}button{padding:6px 10px}}
+.rosto b,.rosto button{display:none}
+.o{border-radius:50%;background:#7df3ff}
+.o::after{width:58%;left:21%;top:24%;background:radial-gradient(circle at 68% 30%,#fff 0 17%,#10233f 19%)}
+#olhos{position:relative}#olhos::before,#olhos::after{content:'';position:absolute;bottom:-6vh;width:11vw;height:5vh;border-radius:50%;background:#ff8fb1}
+#olhos::before{left:-6vw}#olhos::after{right:-6vw}
+#boca{border-radius:10px 10px 50% 50%/10px 10px 100% 100%}
+#perm{position:fixed;inset:0;background:#10233f;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px;z-index:9}
+#perm button{display:block;font-size:20px}
 </style>
 <b>Kaique Games</b>
 <div id="placar"></div>
+<div id="perm"><p id="aviso">Permitir que o robô Kaique use o microfone do celular?</p><button id="ok">Permitir</button></div>
 <div id="olhos"><div class="o"></div><div class="o"></div></div>
 <div id="boca"></div>
 <div id="txt">Toque em Falar</div>
@@ -30,7 +42,7 @@ button{font:inherit;padding:12px 16px;margin:4px;border:0;border-radius:12px;bac
 <script>
 let dev,saida;
 const txt=document.getElementById('txt');
-function falar(t){txt.textContent=t;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';
+function falar(t){txt.textContent=t;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';u.pitch=.8;
 u.onstart=()=>document.body.classList.add('fala');u.onend=u.onerror=()=>document.body.classList.remove('fala');speechSynthesis.speak(u)}
 document.getElementById('usb').onclick=async()=>{try{
  await ligar(await navigator.usb.requestDevice({filters:[]}))}catch(e){falar('Não conectou: '+e.message)}};
@@ -66,11 +78,18 @@ async function entender(f){const s=f.toLowerCase().normalize('NFD').replace(/[\u
  if(/direita/.test(s))return enviar('D','Virando à direita');
  if(/danc|mex|maos?\b|brac|perna/.test(s))return enviar('M','Olha eu me mexendo');
  if(/que horas/.test(s))return falar('Agora são '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}));
+ if(/seu nome|quem e voce/.test(s))return falar('Eu sou o Kaique, seu robô amigo');
+ if(/^(oi|ola|e ai|bom dia|boa tarde|boa noite)\b/.test(s))return falar('Oi! Que bom falar com você');
+ if(/piada/.test(s))return falar('Por que o robô foi à escola? Para melhorar a memória');
+ if(/que dia/.test(s))return falar('Hoje é '+new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'}));
  let k='';try{k=localStorage.chave||''}catch(e){}
- if(!k)return falar('Para responder perguntas, coloque a chave da IA');
+ if(!k){const t=f.replace(/^(kaique[, ]*)?(quem (é|foi)|o que (é|são)|me fala sobre)\s+/i,'');
+  if(t===f)return falar('Essa eu ainda não sei responder');
+  try{const w=await (await fetch('https://pt.wikipedia.org/w/api.php?origin=*&format=json&action=query&prop=extracts&exintro&explaintext&exsentences=2&generator=search&gsrlimit=1&gsrsearch='+encodeURIComponent(t))).json();
+   return falar('Pela Wikipédia: '+Object.values(w.query.pages)[0].extract)}catch(e){return falar('Não encontrei essa resposta')}}
  txt.textContent='Pensando...';
  try{const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':k,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
- body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:1000,system:'Você é um robozinho simpático. Responda em português, em até 3 frases, sem formatação.',messages:[{role:'user',content:f}]})});
+ body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:1000,system:'Você é o Kaique, um robô amigável. Use linguagem adequada para crianças. Responda em português, em até 3 frases, sem formatação.',messages:[{role:'user',content:f}]})});
  const j=await r.json();if(!r.ok)throw Error(j.error.message);
  falar(j.content.filter(b=>b.type==='text').map(b=>b.text).join(' '))}catch(e){falar('A IA falhou: '+e.message)}}
 document.getElementById('mic').onclick=()=>{const R=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -86,12 +105,11 @@ let comida=80,alegria=80,pontos=0,fim=0;
 try{pontos=+localStorage.pontos||0}catch(e){}
 function placar(){comida=Math.max(0,Math.min(100,comida));alegria=Math.max(0,Math.min(100,alegria));
  $('placar').textContent=`Comida ${comida} | Alegria ${alegria} | Estrelas ${pontos}`;
- b.toggle('triste',comida<30||alegria<30)}
+}
 setInterval(()=>{comida-=2;alegria-=2;placar()},10000);placar();
 $('comer').onclick=()=>{b.remove('dorme');comida+=20;placar();falar('Nham nham, que delícia!')};
 $('dormir').onclick=()=>{b.toggle('dorme');txt.textContent='Zzz...'};
 $('tela').onclick=e=>{e.stopPropagation();b.add('rosto');document.documentElement.requestFullscreen?.().catch(()=>{})};
-document.addEventListener('click',()=>b.remove('rosto'));
 function mover(){const e=$('estrela').style;e.left=Math.random()*80+'vw';e.top=20+Math.random()*50+'vh'}
 $('jogar').onclick=()=>{b.remove('dorme');clearTimeout(fim);mover();$('estrela').style.display='block';falar('Pegue as estrelas!');
  fim=setTimeout(()=>{$('estrela').style.display='none';falar('Fim do jogo! Você tem '+pontos+' estrelas')},20000)};
@@ -99,4 +117,27 @@ $('estrela').onclick=()=>{pontos++;alegria+=5;try{localStorage.pontos=pontos}cat
 function dancar(){b.remove('dorme','danca');void document.body.offsetWidth;b.add('danca');alegria+=10;placar()}
 $('dança').onclick=()=>{dancar();saida?enviar('M','Vou dançar'):falar('Vou dançar')};
 const _enviar=enviar;enviar=(c,r)=>{if(c==='M'){dancar();if(!saida)return falar(r)}return _enviar(c,r)};
+
+let ouvindo=false,rec=null,ocupado=false,toque=0;
+b.add('rosto');
+const _falar=falar;falar=t=>{if(rec)rec.abort();_falar(t)};
+function escutar(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!ouvindo||rec||ocupado||document.hidden||speechSynthesis.speaking||speechSynthesis.pending)return;
+ rec=new R();rec.lang='pt-BR';b.add('ouve');
+ rec.onresult=async e=>{ocupado=true;try{await entender(e.results[0][0].transcript)}finally{ocupado=false}};
+ rec.onerror=e=>{if(e.error==='not-allowed'){ouvindo=false;falar('Libere o microfone nas permissões do site')}};
+ rec.onend=()=>{rec=null;b.remove('ouve')};
+ rec.start()}
+setInterval(escutar,800);
+const perm=$('perm');
+$('ok').onclick=async()=>{
+ try{(await navigator.mediaDevices.getUserMedia({audio:true})).getTracks().forEach(t=>t.stop())}catch(x){$('aviso').textContent='Microfone bloqueado. Libere nas permissões do site e tente de novo.';return}
+ perm.style.display='none';ouvindo=true;falar('Oi! Eu sou o Kaique. Pode falar comigo');
+ try{await document.documentElement.requestFullscreen();await screen.orientation.lock('landscape')}catch(x){}
+ acordado()};
+async function acordado(){try{await navigator.wakeLock.request('screen')}catch(x){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ouvindo)acordado()});
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('button'))toque=setTimeout(()=>b.toggle('rosto'),2000)});
+['pointerup','pointercancel'].forEach(n=>document.addEventListener(n,()=>clearTimeout(toque)));
+$('mic').onclick=()=>{ouvindo=true;b.add('rosto');escutar()};
 </script></html>
