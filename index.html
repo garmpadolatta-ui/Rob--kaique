@@ -30,10 +30,13 @@ button{font:inherit;padding:12px 16px;margin:4px;border:0;border-radius:12px;bac
 #boca{border-radius:10px 10px 50% 50%/10px 10px 100% 100%}
 #perm{position:fixed;inset:0;background:#10233f;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px;z-index:9}
 #perm button{display:block;font-size:20px}
+#olhos,#boca{display:none}#rosto{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
+body{background:#040c26;justify-content:flex-end}.danca #rosto{animation:danca .4s 8 alternate}
 </style>
 <b>Kaique Games</b>
 <div id="placar"></div>
 <div id="perm"><p id="aviso">Permitir que o robô Kaique use o microfone do celular?</p><button id="ok">Permitir</button></div>
+<canvas id="rosto"></canvas>
 <div id="olhos"><div class="o"></div><div class="o"></div></div>
 <div id="boca"></div>
 <div id="txt">Toque em Falar</div>
@@ -42,7 +45,7 @@ button{font:inherit;padding:12px 16px;margin:4px;border:0;border-radius:12px;bac
 <script>
 let dev,saida;
 const txt=document.getElementById('txt');
-function falar(t){txt.textContent=t;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';u.pitch=.8;
+function falar(t){txt.textContent=t;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='pt-BR';u.pitch=1.3;
 u.onstart=()=>document.body.classList.add('fala');u.onend=u.onerror=()=>document.body.classList.remove('fala');speechSynthesis.speak(u)}
 document.getElementById('usb').onclick=async()=>{try{
  await ligar(await navigator.usb.requestDevice({filters:[]}))}catch(e){falar('Não conectou: '+e.message)}};
@@ -82,8 +85,10 @@ async function entender(f){const s=f.toLowerCase().normalize('NFD').replace(/[\u
  if(/^(oi|ola|e ai|bom dia|boa tarde|boa noite)\b/.test(s))return falar('Oi! Que bom falar com você');
  if(/piada/.test(s))return falar('Por que o robô foi à escola? Para melhorar a memória');
  if(/que dia/.test(s))return falar('Hoje é '+new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'}));
+ const conta=s.replace(/quanto (e|da)/,'').replace(/vezes| x /g,'*').replace(/dividido por/g,'/').replace(/mais/g,'+').replace(/menos/g,'-').replace(/,/g,'.').replace(/\?/g,'').trim();
+ if(/^[\d.]+( *[-+*\/] *[\d.]+)+$/.test(conta)){try{return falar('Dá '+String(+Function('return '+conta)().toFixed(4)).replace('.',','))}catch(e){}}
  let k='';try{k=localStorage.chave||''}catch(e){}
- if(!k){const t=f.replace(/^(kaique[, ]*)?(quem (é|foi)|o que (é|são)|me fala sobre)\s+/i,'');
+ if(!k){const t=f.replace(/^(kaique[, ]*)?(quem (é|foi|era|inventou|descobriu)|o que (é|são)|qual (é |foi )?|onde (fica|é) |quando (foi |é )?|me fal[ae] sobre)\s*/i,'');
   if(t===f)return falar('Essa eu ainda não sei responder');
   try{const w=await (await fetch('https://pt.wikipedia.org/w/api.php?origin=*&format=json&action=query&prop=extracts&exintro&explaintext&exsentences=2&generator=search&gsrlimit=1&gsrsearch='+encodeURIComponent(t))).json();
    return falar('Pela Wikipédia: '+Object.values(w.query.pages)[0].extract)}catch(e){return falar('Não encontrei essa resposta')}}
@@ -140,4 +145,50 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ouvindo)a
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('button'))toque=setTimeout(()=>b.toggle('rosto'),2000)});
 ['pointerup','pointercancel'].forEach(n=>document.addEventListener(n,()=>clearTimeout(toque)));
 $('mic').onclick=()=>{ouvindo=true;b.add('rosto');escutar()};
+
+// modo descanso
+const _entender=entender;entender=async f=>{const t=f.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+ if(b.contains('dorme')){if(/acorda|kaique|voltei/.test(t)){b.remove('dorme');falar('Voltei! Pode falar')}return}
+ if(/descans|dormir|vai dorm/.test(t)){falar('Tá bom. Fala Kaique quando quiser me acordar');b.add('dorme');return}
+ return _entender(f)};
+// inteligência grátis
+const norm=x=>x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[?!.,]/g,'').trim();
+const capitais={brasil:'Brasília',argentina:'Buenos Aires',portugal:'Lisboa',japao:'Tóquio',franca:'Paris',italia:'Roma',espanha:'Madri',china:'Pequim',mexico:'Cidade do México','estados unidos':'Washington',chile:'Santiago',uruguai:'Montevidéu',paraguai:'Assunção',acre:'Rio Branco',alagoas:'Maceió',amapa:'Macapá',amazonas:'Manaus',bahia:'Salvador',ceara:'Fortaleza','espirito santo':'Vitória',goias:'Goiânia',maranhao:'São Luís','mato grosso':'Cuiabá','mato grosso do sul':'Campo Grande','minas gerais':'Belo Horizonte',para:'Belém',paraiba:'João Pessoa',parana:'Curitiba',pernambuco:'Recife',piaui:'Teresina','rio de janeiro':'Rio de Janeiro','rio grande do norte':'Natal','rio grande do sul':'Porto Alegre',rondonia:'Porto Velho',roraima:'Boa Vista','santa catarina':'Florianópolis','sao paulo':'São Paulo',sergipe:'Aracaju',tocantins:'Palmas'};
+const sorteia=l=>l[Math.random()*l.length|0];
+const _base=entender;entender=async f=>{
+ if(b.contains('dorme'))return _base(f);
+ const s=norm(f);let m,sei={};try{sei=JSON.parse(localStorage.sei||'{}')}catch(e){}
+ if(m=f.match(/quando eu (?:falar|perguntar|disser) (.+?),? (?:você )?(?:responde|responda|fala|fale|diga) (.+)/i)){sei[norm(m[1])]=m[2];try{localStorage.sei=JSON.stringify(sei)}catch(e){}return falar('Aprendi!')}
+ if(Object.hasOwn(sei,s))return falar(sei[s]);
+ if(m=s.match(/capital (?:do|da|de) (.+)/)){if(Object.hasOwn(capitais,m[1]))return falar('A capital é '+capitais[m[1]])}
+ if(m=s.match(/(?:tempo|temperatura|clima) (?:em|no|na) (.+)/)){try{
+  const l=(await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&language=pt&name='+encodeURIComponent(m[1]))).json()).results[0];
+  const c=(await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${l.latitude}&longitude=${l.longitude}&current=temperature_2m`)).json()).current;
+  return falar(`Em ${l.name} está fazendo ${Math.round(c.temperature_2m)} graus`)}catch(e){return falar('Não consegui ver o tempo agora')}}
+ if(/tudo bem|como (voce )?(esta|vai)/.test(s))return falar('Estou ótimo! E você?');
+ if(/obrigad|valeu/.test(s))return falar('De nada, amigão!');
+ if(/quem (te criou|criou voce|fez voce)/.test(s))return falar('Fui criado pela Kaique Games');
+ if(/piada/.test(s))return falar(sorteia(['O que o zero disse para o oito? Que cinto bonito','Por que o livro de matemática estava triste? Porque tinha muitos problemas','Qual é o doce que está sempre com frio? O sorvete']));
+ if(/curiosidade/.test(s))return falar(sorteia(['O polvo tem três corações','Um dia em Vênus dura mais que um ano em Vênus','As abelhas avisam onde há flores com uma dança']));
+ if(/o que voce (sabe|faz)/.test(s))return falar('Sei contas, horas, capitais, tempo, piadas, e você pode me ensinar');
+ return _base(f)};
+// rosto holográfico
+const cv=$('rosto'),g=cv.getContext('2d');
+const dentro=(x,y)=>(x*x)/(y<0?.49:.49*(1-y*y*.45))+y*y<=1;
+const pts=[];while(pts.length<190){const x=Math.random()*1.5-.75,y=Math.random()*2-1;if(dentro(x,y))pts.push([x,y,Math.random()*7])}
+const lig=[];pts.forEach((p,i)=>pts.forEach((q,j)=>{if(j>i&&Math.hypot(p[0]-q[0],p[1]-q[1])<.17)lig.push([p,q])}));
+function desenhar(t){const W=cv.width=innerWidth,H=cv.height=innerHeight,r=Math.min(H*.46,W*.6);
+ g.translate(W/2,H/2);g.scale(r,r);g.lineWidth=.003;g.strokeStyle='#1e78c866';g.beginPath();
+ lig.forEach(([p,q])=>{g.moveTo(p[0],p[1]);g.lineTo(q[0],q[1])});g.stroke();
+ pts.forEach(p=>{g.fillStyle=`rgba(150,230,255,${.5+.4*Math.sin(t/600+p[2])})`;g.fillRect(p[0],p[1],.012,.012)});
+ g.strokeStyle='#6fe6ff';g.lineWidth=.016;g.shadowColor='#2bbcff';g.shadowBlur=14;g.lineCap='round';
+ const dorme=b.contains('dorme'),cor=b.contains('ouve')&&!dorme?'#ffd86b':'#bff6ff';
+ for(const x of [-.29,.29]){g.beginPath();g.moveTo(x-.17,-.31);g.quadraticCurveTo(x,-.4,x+.17,-.31);g.stroke();
+  g.beginPath();g.moveTo(x-.15,-.15);g.quadraticCurveTo(x,dorme?-.07:-.27,x+.15,-.15);
+  if(!dorme&&t%4500>150){g.quadraticCurveTo(x,-.04,x-.15,-.15);g.stroke();g.fillStyle=cor;g.beginPath();g.arc(x,-.155,.05,0,7);g.fill()}else g.stroke()}
+ g.beginPath();g.moveTo(-.04,-.1);g.lineTo(-.08,.18);g.quadraticCurveTo(0,.25,.08,.18);g.stroke();
+ const a=b.contains('fala')?Math.abs(Math.sin(t/90))*.1:0;
+ g.beginPath();g.moveTo(-.23,.43);g.quadraticCurveTo(-.08,.36,0,.4);g.quadraticCurveTo(.08,.36,.23,.43);g.quadraticCurveTo(0,.47+a*2,-.23,.43);g.moveTo(-.23,.43);g.quadraticCurveTo(0,.45,.23,.43);g.stroke();
+ requestAnimationFrame(desenhar)}
+requestAnimationFrame(desenhar);
 </script></html>
