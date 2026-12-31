@@ -31,7 +31,7 @@ button{font:inherit;padding:12px 16px;margin:4px;border:0;border-radius:12px;bac
 #perm{position:fixed;inset:0;background:#10233f;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:20px;z-index:9}
 #perm button{display:block;font-size:20px}
 #olhos,#boca{display:none}#rosto{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
-body{background:#040c26;justify-content:flex-end}.danca #rosto{animation:danca .4s 8 alternate}
+html{background:#040c26}body{background:transparent;justify-content:flex-end}.danca #rosto{animation:danca .4s 8 alternate}
 </style>
 <b>Kaique Games</b>
 <div id="placar"></div>
@@ -183,6 +183,7 @@ function desenhar(t){const W=cv.width=innerWidth,H=cv.height=innerHeight,r=Math.
  pts.forEach(p=>{g.fillStyle=`rgba(150,230,255,${.5+.4*Math.sin(t/600+p[2])})`;g.fillRect(p[0],p[1],.012,.012)});
  g.strokeStyle='#6fe6ff';g.lineWidth=.016;g.shadowColor='#2bbcff';g.shadowBlur=14;g.lineCap='round';
  const dorme=b.contains('dorme'),cor=b.contains('ouve')&&!dorme?'#ffd86b':'#bff6ff';
+ g.beginPath();g.moveTo(-.7,0);g.bezierCurveTo(-.74,-1.3,.74,-1.3,.7,0);g.bezierCurveTo(.64,.62,.25,.98,0,.98);g.bezierCurveTo(-.25,.98,-.64,.62,-.7,0);g.stroke();
  for(const x of [-.29,.29]){g.beginPath();g.moveTo(x-.17,-.31);g.quadraticCurveTo(x,-.4,x+.17,-.31);g.stroke();
   g.beginPath();g.moveTo(x-.15,-.15);g.quadraticCurveTo(x,dorme?-.07:-.27,x+.15,-.15);
   if(!dorme&&t%4500>150){g.quadraticCurveTo(x,-.04,x-.15,-.15);g.stroke();g.fillStyle=cor;g.beginPath();g.arc(x,-.155,.05,0,7);g.fill()}else g.stroke()}
